@@ -1,0 +1,24 @@
+{
+  "name": "spotty",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "python3 -I scripts/build_data.py",
+    "data:share": "python3 -I scripts/build_data.py --share",
+    "dev": "vite --host 127.0.0.1",
+    "dev:share": "vite --mode share --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build --mode share",
+    "preview": "vite preview --mode share --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^6.0.0",
+    "@fontsource-variable/instrument-sans": "^6.0.0",
+    "gsap": "^3.15.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

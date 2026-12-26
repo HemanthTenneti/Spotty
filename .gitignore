@@ -1,0 +1,10 @@
+# The full dataset and anything from the raw Spotify export stay on this computer.
+/public/
+*.pdf
+StreamingHistory*
+Streaming_History*
+.env*
+.vercel
+node_modules/
+dist/
+.DS_Store
