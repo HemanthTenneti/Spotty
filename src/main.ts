@@ -85,12 +85,15 @@ async function start() {
   // ---------- the record ----------
   const tip = $('#tip'), labels = $('#labels'), ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0)), hit = new THREE.Vector3(), mouse = new THREE.Vector2();
   const marks = ([['midnight', 0, 1], ['6 am', -1, 0], ['noon', 0, -1], ['6 pm', 1, 0]] as const).map(([t, x, z]) => { const s = document.createElement('span'); s.textContent = t; labels.append(s); return { s, v: new THREE.Vector3(x, 0, z).multiplyScalar(R1 + 2) }; });
-  let picked: ReturnType<Archive['pick']> = null, open = false;
+  let picked: ReturnType<Archive['pick']> = null, open = false, pointed = -1e9, turn = 0, rate = 0;
+  /** Turn a point on the record. By -world.spin it goes back to where the clock says it is. */
+  const turned = (x: number, z: number, by: number): [number, number] => [x * Math.cos(by) - z * Math.sin(by), z * Math.cos(by) + x * Math.sin(by)];
   const point = (e: PointerEvent) => {
     picked = null;
     if (open && !(e.target as HTMLElement).closest('.panel,#bar,#years,#player')) {
       mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); ray.setFromCamera(mouse, world.cam);
-      if (ray.ray.intersectPlane(plane, hit)) picked = arc.pick(hit.x, hit.z);
+      if (ray.ray.intersectPlane(plane, hit)) picked = arc.pick(...turned(hit.x, hit.z, -world.spin));
+      if (picked) pointed = performance.now();
     }
     tip.className = picked ? 'on' : ''; document.body.style.cursor = picked ? 'crosshair' : '';
     if (picked) { tip.innerHTML = picked.html; tip.style.transform = `translate(${Math.min(e.clientX + 16, Math.max(8, innerWidth - 300))}px,${Math.min(e.clientY + 16, innerHeight - 100)}px)`; }
@@ -135,6 +138,12 @@ async function start() {
     const hour = times[0]! + (times.at(-1)! - times[0]!) * sp; let count = 0; while (count < times.length && times[count]! <= hour + 1e-6) count++;
     if (count !== shown) { shown = count; tally.textContent = String(count); tallyw.textContent = count === 1 ? 'play' : 'plays'; }
     const hm = Math.floor(hour * 60 + 1e-6), ct = `${String(hm / 60 | 0).padStart(2, '0')}:${String(hm % 60).padStart(2, '0')}`; if (clock.textContent !== ct) clock.textContent = ct;
+    // In the archive the record turns once every 45 seconds. It waits while a groove is being pointed at,
+    // and scrolling back unwinds it, because the chapter before talks about where midnight is.
+    const there = a === arch ? 1 : b === arch ? m : 0, rest = now - pointed < 2500;
+    if (there < 1) rate = 0; else rate += ((rest || still ? 0 : Math.PI * 2 / 45) - rate) * (1 - Math.exp(-dt * (rest ? 9 : 1.2)));
+    if (there === 1) turn = (turn + rate * dt + Math.PI) % (Math.PI * 2) - Math.PI; world.spin = turn * there;
+    if (picked && !rest) { picked = null; tip.className = ''; document.body.style.cursor = ''; }
     const f: Frame = { A: ch[a]!.look, B: ch[b]!.look, m, pos: v(pa).lerp(v(pb), m), look: v(la).lerp(v(lb), m), fov: fa + (fb - fa) * m, count, q: smooth((pr(shuf) - 0.12) / 0.5) };
     if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) Object.assign(window, { __site: { world, f, now: now / 1000, dots, music, beats } }); // for the checks
     world.draw(f, now / 1000, dt); dots.update(f, now / 1000, dt, i === arch || still && film, () => [...seen.q, ...document.querySelectorAll('#player.on')]);
@@ -146,7 +155,7 @@ async function start() {
       let n = k; while (n && !ch[n]!.nav) n--; nav.querySelectorAll<HTMLElement>('button').forEach(x => x.dataset.go === String(n) ? x.setAttribute('aria-current', 'true') : x.removeAttribute('aria-current'));
     }
     amb.chapter(cur, ch[cur]!.root, ch[cur]!.chord, ch[cur]!.cutoff, music.playing ? 0 : ch[cur]!.level);
-    if (k >= arch - 1) for (const { s, v: p } of marks) { const q = p.clone().project(world.cam); s.style.transform = `translate(${(q.x + 1) / 2 * innerWidth}px,${(1 - q.y) / 2 * vh}px) translate(-50%,-50%)`; }
+    if (k >= arch - 1) for (const { s, v: p } of marks) { const [x, z] = turned(p.x, p.z, world.spin), q = new THREE.Vector3(x, 0, z).project(world.cam); s.style.transform = `translate(${(q.x + 1) / 2 * innerWidth}px,${(1 - q.y) / 2 * vh}px) translate(-50%,-50%)`; }
   }
   gsap.ticker.add(tick);
 }

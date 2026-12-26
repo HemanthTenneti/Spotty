@@ -17,7 +17,7 @@ export interface Frame { A: Look; B: Look; m: number; pos: THREE.Vector3; look: 
 const vert = /* glsl */`
 attribute float aT, aH, aD, aArt, aDayH, aLoop, aSel, aL;
 attribute vec4 aC, aR; attribute vec3 aDir;
-uniform float uTime, uM, uPx, uCount, uQ, uSelOn, uStill;
+uniform float uTime, uM, uPx, uCount, uQ, uSelOn, uStill, uSpin;
 uniform float fA, fB, sA, sB, gA, gB, fogA, fogB, dA, dB, eA, eB;
 uniform float uPick; uniform vec2 wA, wB; uniform vec3 a1, b1, a2, b2; uniform vec3 uEra[8];
 varying vec3 vCol; varying float vA; varying vec3 vId;
@@ -63,7 +63,7 @@ vec3 form(float f, vec4 r, float id, out float k){
     if(aL > 0.){ float u = r.x*r.x; float w = (1.-u)*.55; return aDir*(3.+u*aL) + (r.yzw-.5)*w; }
     k = .12; return ball(r)*(30.+50.*r.z);
   }
-  float a = aH/24.*TAU, R = ${R0}.+aT/${DAYS}.*${R1 - R0}.; // record: each day is a groove
+  float a = aH/24.*TAU + uSpin, R = ${R0}.+aT/${DAYS}.*${R1 - R0}.; // record: each day is a groove
   return vec3(-sin(a)*R, aD*.18, cos(a)*R);
 }
 vec4 shade(float f, vec4 r, vec2 w, float dim, float era, vec3 c1, vec3 c2, float k){
@@ -104,6 +104,8 @@ export const ERA = ['#6fd0c5', '#4aa3df', '#ffd166', '#ff7fa5', '#c9b8ff', '#ff3
 type V3 = [number, number, number];
 export class World {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
+  /** How far the record has turned, in radians. */
+  spin = 0;
   pts!: THREE.Points; mat: THREE.ShaderMaterial; sel: THREE.BufferAttribute; bg = new THREE.Color();
   private cache = new Map<string, THREE.Color>(); private ratio = Math.min(devicePixelRatio, 1.6); private slow = 0;
   private at!: Record<'R' | 'T' | 'H' | 'D' | 'DH' | 'Loop' | 'L' | 'C' | 'Dir', Float32Array>; private pickMat!: THREE.ShaderMaterial; private pickTo = new THREE.WebGLRenderTarget(PICK, PICK, { depthBuffer: false }); private v = new THREE.Vector3(); private o: V3 = [0, 0, 0];
@@ -144,7 +146,7 @@ export class World {
     add('aR', R, 4); add('aT', T); add('aH', H); add('aD', D); add('aArt', Art); add('aDayH', DH); add('aLoop', Loop); add('aL', L); add('aC', C, 4); add('aDir', Dir, 3);
     this.sel = new THREE.BufferAttribute(new Float32Array(n), 1); g.setAttribute('aSel', this.sel);
     const u: Record<string, THREE.IUniform> = { uEra: { value: ERA.map(c => this.col(c)) }, uStill: { value: still ? 0 : 1 }, wA: { value: new THREE.Vector2() }, wB: { value: new THREE.Vector2() } };
-    for (const k of ['uTime', 'uM', 'uPx', 'uCount', 'uQ', 'uSelOn', 'uAdd', 'uPick', 'fA', 'fB', 'sA', 'sB', 'gA', 'gB', 'fogA', 'fogB', 'dA', 'dB', 'eA', 'eB']) u[k] = { value: 0 };
+    for (const k of ['uTime', 'uM', 'uPx', 'uCount', 'uQ', 'uSelOn', 'uSpin', 'uAdd', 'uPick', 'fA', 'fB', 'sA', 'sB', 'gA', 'gB', 'fogA', 'fogB', 'dA', 'dB', 'eA', 'eB']) u[k] = { value: 0 };
     for (const k of ['a1', 'b1', 'a2', 'b2']) u[k] = { value: new THREE.Color() };
     this.mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: u, transparent: true, depthTest: false, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
@@ -190,7 +192,7 @@ export class World {
     if (f === MOON) { if (H[i]! < 5) { ball(13 + 0.25 * w); o[1] += 15; o[2] -= 55; return 1; } o[0] = (x - 0.5) * 190; o[2] = 20 - y * 150; o[1] = -7 + Math.sin(o[0] * 0.14 + t * 0.4) * 0.4 + Math.sin(o[2] * 0.2 + t * 0.3) * 0.4; return 0.3; }
     if (f === GALAXY) { const g = t * 0.012, c = Math.cos(g), s = Math.sin(g), X = C[i * 4]!, Z = C[i * 4 + 2]!; ball(C[i * 4 + 3]! * (0.82 + 0.18 * z)); o[0] += c * X + s * Z; o[1] += C[i * 4 + 1]!; o[2] += -s * X + c * Z; return 1; }
     if (f === STAR) { if (L[i]! > 0) { const k = x * x, W = (1 - k) * 0.55, r = 3 + k * L[i]!; o[0] = Dir[i * 3]! * r + (y - 0.5) * W; o[1] = Dir[i * 3 + 1]! * r + (z - 0.5) * W; o[2] = Dir[i * 3 + 2]! * r + (w - 0.5) * W; return 1; } ball(30 + 50 * z); return 0.12; }
-    const r = R0 + T[i]! / DAYS * (R1 - R0); o[0] = -Math.sin(a) * r; o[1] = D[i]! * 0.18; o[2] = Math.cos(a) * r; return 1;
+    const r = R0 + T[i]! / DAYS * (R1 - R0), b = a + this.spin; o[0] = -Math.sin(b) * r; o[1] = D[i]! * 0.18; o[2] = Math.cos(b) * r; return 1;
   }
   /** Where one play is on screen: CSS pixels, distance, drawn size and brightness. */
   place(i: number, f: Frame, time: number) {
@@ -207,7 +209,7 @@ export class World {
   }
   draw(f: Frame, time: number, dt: number) {
     const u = this.mat.uniforms, { A, B, m } = f, set = (k: string, v: number) => { u[k]!.value = v; };
-    set('uTime', time); set('uM', m); set('uCount', f.count); set('uQ', f.q); set('uAdd', A.add + (B.add - A.add) * m);
+    set('uTime', time); set('uSpin', this.spin); set('uM', m); set('uCount', f.count); set('uQ', f.q); set('uAdd', A.add + (B.add - A.add) * m);
     set('fA', A.form); set('fB', B.form); set('sA', A.size); set('sB', B.size); set('gA', A.gain); set('gB', B.gain);
     set('fogA', A.fog); set('fogB', B.fog); set('dA', A.dim); set('dB', B.dim); set('eA', A.era ?? 0); set('eB', B.era ?? 0);
     u.wA!.value.set(...A.win); u.wB!.value.set(...B.win);
